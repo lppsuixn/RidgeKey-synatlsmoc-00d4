@@ -56,3 +56,33 @@ index 4cea7e3..0dc5315 100644
    if (!STILL_LOCKED ())
      aborted = 1;
    else if (!test_mode)
+diff --git a/src/daemon/ridgekeyd.c b/src/daemon/ridgekeyd.c
+index 393ca84..f80784f 100644
+--- a/src/daemon/ridgekeyd.c
++++ b/src/daemon/ridgekeyd.c
+@@ -796,6 +796,13 @@ on_opened (GObject *src, GAsyncResult *res, gpointer data)
+ 
+   if (!fp_device_open_finish (FP_DEVICE (src), res, &err))
+     {
++      if (g_error_matches (err, FP_DEVICE_ERROR, FP_DEVICE_ERROR_ALREADY_OPEN))
++        {
++          g_clear_error (&err);
++          op->opened = TRUE;
++          op_after_open (op);
++          return;
++        }
+       op_finish (op, err);
+       return;
+     }
+@@ -1210,6 +1217,11 @@ start_op (Request *r, OpKind kind)
+     }
+ 
+   dev = pick_device ();
++  if (!dev)
++    {
++      fp_context_enumerate (ctx);
++      dev = pick_device ();
++    }
+   if (!dev)
+     {
+       reply_error (r, RK_ERR_NO_DEVICE, "no supported fingerprint sensor found");
