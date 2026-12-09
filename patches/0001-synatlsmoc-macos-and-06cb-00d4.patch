@@ -1,0 +1,104 @@
+diff --git a/libfprint/drivers/synatlsmoc/synatlsmoc.c b/libfprint/drivers/synatlsmoc/synatlsmoc.c
+index 91cef89..3883fd1 100644
+--- a/libfprint/drivers/synatlsmoc/synatlsmoc.c
++++ b/libfprint/drivers/synatlsmoc/synatlsmoc.c
+@@ -131,6 +131,7 @@ static const FpIdEntry id_table[] = {
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00BE, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00C9, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D1, },
++    { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D4, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D6,
+       .driver_data = SYNATLSMOC_DRIVER_DATA_HAS_LED, },
+     { .vid = SYNAPTICS_VENDOR_ID,  .pid = 0x00D8, },
+@@ -692,7 +693,11 @@ synatlsmoc_cmd_receive_cb (FpiUsbTransfer *transfer,
+ 
+   if (error)
+     {
+-      fpi_ssm_mark_failed (transfer->ssm, error);
++      fp_warn ("Failed to get TLS status (%s), falling back to GET_VERSION",
++               error->message);
++      g_error_free (error);
++      self->server_established = FALSE;
++      fpi_ssm_jump_to_state (transfer->ssm, OPEN_GET_VERSION);
+       return;
+     }
+ 
+@@ -3260,7 +3265,11 @@ synatlsmoc_tls_status_cb (FpiUsbTransfer *transfer, FpDevice *device, gpointer u
+ 
+   if (error)
+     {
+-      fpi_ssm_mark_failed (transfer->ssm, error);
++      fp_warn ("Failed to get TLS status (%s), falling back to GET_VERSION",
++               error->message);
++      g_error_free (error);
++      self->server_established = FALSE;
++      fpi_ssm_jump_to_state (transfer->ssm, OPEN_GET_VERSION);
+       return;
+     }
+ 
+@@ -4751,7 +4760,8 @@ fpi_device_synatlsmoc_class_init (FpiDeviceSynaTlsMocClass *klass)
+   dev_class->identify = synatlsmoc_identify_verify;
+   dev_class->list = synatlsmoc_list;
+   dev_class->delete = synatlsmoc_delete;
+-  dev_class->clear_storage = synatlsmoc_clear_storage;
++  /* ridgekey: never register clear_storage to protect Windows Hello / BIOS prints */
++  /* dev_class->clear_storage = synatlsmoc_clear_storage; */
+ 
+   fpi_device_class_auto_initialize_features (dev_class);
+ }
+diff --git a/libfprint/fpi-device.c b/libfprint/fpi-device.c
+index a1be30c..86efb82 100644
+--- a/libfprint/fpi-device.c
++++ b/libfprint/fpi-device.c
+@@ -1550,7 +1550,7 @@ fpi_device_list_complete (FpDevice  *device,
+     fpi_device_return_task_in_idle (device, FP_DEVICE_TASK_RETURN_ERROR, error);
+ }
+ 
+-static int
++G_GNUC_UNUSED static int
+ update_attr (const char *attr, const char *value)
+ {
+   int fd, err;
+@@ -1702,6 +1702,12 @@ fpi_device_configure_wakeup (FpDevice *device, gboolean enabled)
+   switch (priv->type)
+     {
+     case FP_DEVICE_TYPE_USB:
++#ifndef __linux__
++      /* ridgekey: USB wakeup/persist are Linux sysfs attributes; nothing to do on other systems.
++       * (On macOS gusb reports no parent hub, so the port path below was empty and
++       * g_string_set_size (ports, 0 - 1) aborted.) */
++      break;
++#else
+       {
+         g_autoptr(GString) ports = NULL;
+         g_autoptr(GUsbDevice) dev = NULL;
+@@ -1730,6 +1736,8 @@ fpi_device_configure_wakeup (FpDevice *device, gboolean enabled)
+             g_string_prepend (ports, port_str);
+             g_set_object (&dev, parent);
+           }
++        if (ports->len == 0)
++          break;   /* ridgekey: no parent hub reported - no sysfs path to build */
+         g_string_set_size (ports, ports->len - 1);
+ 
+         sysfs_wakeup = g_strdup_printf ("/sys/bus/usb/devices/%d-%s/power/wakeup", bus, ports->str);
+@@ -1749,6 +1757,7 @@ fpi_device_configure_wakeup (FpDevice *device, gboolean enabled)
+ 
+         break;
+       }
++#endif
+ 
+     case FP_DEVICE_TYPE_VIRTUAL:
+     case FP_DEVICE_TYPE_UDEV:
+diff --git a/libfprint/meson.build b/libfprint/meson.build
+index a162022..f71e121 100644
+--- a/libfprint/meson.build
++++ b/libfprint/meson.build
+@@ -286,7 +286,7 @@ if meson.version().version_compare('>=1.4')
+ else
+     mapfile_path = meson.project_source_root() / '@0@'.format(mapfile)
+ endif
+-vflag = '-Wl,--version-script,@0@'.format(mapfile_path)
++vflag = host_machine.system() == 'darwin' ? [] : ['-Wl,--version-script,@0@'.format(mapfile_path)]
+ 
+ libfprint = shared_library(versioned_libname.split('lib')[1],
+     sources: [
