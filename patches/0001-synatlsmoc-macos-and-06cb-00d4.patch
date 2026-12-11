@@ -1,5 +1,5 @@
 diff --git a/libfprint/drivers/synatlsmoc/synatlsmoc.c b/libfprint/drivers/synatlsmoc/synatlsmoc.c
-index 91cef89..7aa473a 100644
+index 91cef89..c9a0b23 100644
 --- a/libfprint/drivers/synatlsmoc/synatlsmoc.c
 +++ b/libfprint/drivers/synatlsmoc/synatlsmoc.c
 @@ -131,6 +131,7 @@ static const FpIdEntry id_table[] = {
@@ -23,25 +23,24 @@ index 91cef89..7aa473a 100644
        return;
      }
  
-@@ -3590,8 +3595,17 @@ store_pairing_data (FpiDeviceSynaTlsMoc *self)
+@@ -3590,8 +3595,16 @@ store_pairing_data (FpiDeviceSynaTlsMoc *self)
  
    GVariant *pairing_data = g_variant_new ("(@ay@ay@s)", client_cert_var,
                                            server_cert_var, privkey_pem_var);
 +  g_variant_ref_sink (pairing_data);
 +
-+  if (!g_file_set_contents ("/usr/local/ridgekey/etc/synatlsmoc-pairing.bin",
-+                            (const gchar *) g_variant_get_data (pairing_data),
-+                            g_variant_get_size (pairing_data), NULL))
-+    g_file_set_contents ("/tmp/synatlsmoc-pairing.bin",
-+                         (const gchar *) g_variant_get_data (pairing_data),
-+                         g_variant_get_size (pairing_data), NULL);
++  if (g_mkdir_with_parents ("/Library/Application Support/RidgeKey", 0700) == 0)
++    g_file_set_contents_full ("/Library/Application Support/RidgeKey/synatlsmoc-pairing.bin",
++                              (const gchar *) g_variant_get_data (pairing_data),
++                              g_variant_get_size (pairing_data),
++                              G_FILE_SET_CONTENTS_NONE, 0600, NULL);
  
    g_object_set (FP_DEVICE (self), "fpi-persistent-data", pairing_data, NULL);
 +  g_variant_unref (pairing_data);
  
  #ifdef DEBUG
    g_autofree char *client_cert_str =
-@@ -3777,6 +3791,21 @@ fetch_pairing_data (FpiDeviceSynaTlsMoc *self)
+@@ -3777,6 +3790,20 @@ fetch_pairing_data (FpiDeviceSynaTlsMoc *self)
    g_autoptr (GVariant) pairing_data = NULL;
    g_object_get (FP_DEVICE (self), "fpi-persistent-data", &pairing_data, NULL);
  
@@ -49,8 +48,7 @@ index 91cef89..7aa473a 100644
 +    {
 +      gchar *buf = NULL;
 +      gsize len = 0;
-+      if (g_file_get_contents ("/usr/local/ridgekey/etc/synatlsmoc-pairing.bin", &buf, &len, NULL) ||
-+          g_file_get_contents ("/tmp/synatlsmoc-pairing.bin", &buf, &len, NULL))
++      if (g_file_get_contents ("/Library/Application Support/RidgeKey/synatlsmoc-pairing.bin", &buf, &len, NULL))
 +        {
 +          GVariant *loaded = g_variant_new_from_data (G_VARIANT_TYPE ("(ayays)"),
 +                                                      buf, len, FALSE, g_free, buf);
@@ -63,7 +61,7 @@ index 91cef89..7aa473a 100644
    if ((!synatlsmoc_is_provisioned (self)) || pairing_data == NULL)
      {
        if (pairing_data == NULL)
-@@ -3981,12 +4010,14 @@ synatlsmoc_open (FpDevice *device)
+@@ -3981,12 +4008,14 @@ synatlsmoc_open (FpDevice *device)
    self->has_leds = (fpi_device_get_driver_data (device) &
                      SYNATLSMOC_DRIVER_DATA_HAS_LED) != 0;
  
@@ -78,7 +76,7 @@ index 91cef89..7aa473a 100644
  
    if (!g_usb_device_claim_interface (fpi_device_get_usb_device (device), 0, 0,
                                       &error))
-@@ -4751,7 +4782,8 @@ fpi_device_synatlsmoc_class_init (FpiDeviceSynaTlsMocClass *klass)
+@@ -4751,7 +4780,8 @@ fpi_device_synatlsmoc_class_init (FpiDeviceSynaTlsMocClass *klass)
    dev_class->identify = synatlsmoc_identify_verify;
    dev_class->list = synatlsmoc_list;
    dev_class->delete = synatlsmoc_delete;
