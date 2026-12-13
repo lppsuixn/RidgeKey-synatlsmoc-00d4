@@ -10,7 +10,7 @@ Pure-C `libfprint` (`synatlsmoc` driver from [`vojtapl/libfprint`](https://githu
 - **Safe alongside Windows**: `clear_storage` is disabled in `synatlsmoc.c` so whole-store erase cannot wipe Windows Hello prints.
 
 ## Prebuilt Release Installation
-Download `ridgekey-1.1.1-synatlsmoc-06cb-00d4-macos-x86_64.tar.gz` from [Releases](../../releases), extract it, and run:
+Download `ridgekey-1.1.2-synatlsmoc-06cb-00d4-macos-x86_64.tar.gz` from [Releases](../../releases), extract it, and run:
 ```bash
 xattr -dr com.apple.quarantine .
 sudo ./install.sh
